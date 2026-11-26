@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Photo to Word</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+</head>
+<body>
+  <main class="container">
+    <header class="page-header">
+      <div>
+        <h1>Photo to Word</h1>
+        <p class="subtitle">Drop your Excel sheet and photos, drag photo and field text boxes onto the blank Word sheet, and generate one document per entry.</p>
+      </div>
+      <div class="header-actions">
+        <button type="button" id="saveTemplateBtn" class="btn btn-secondary">Save layout</button>
+        <button type="button" id="loadTemplateBtn" class="btn btn-secondary">Load layout</button>
+        <input type="file" id="templateInput" accept=".json" hidden>
+        <button type="button" id="loadSampleBtn" class="btn btn-secondary">Load sample data</button>
+      </div>
+    </header>
+
+    <section class="upload-bar">
+      <div class="drop-zone" id="excelDropZone" tabindex="0">
+        <div class="drop-main">
+          <strong>Excel / CSV</strong>
+          <span class="hint" id="excelStatus">Drop .xlsx, .xls, or .csv here, or click</span>
+        </div>
+        <input type="file" id="excelInput" accept=".xlsx,.xls,.csv" hidden>
+      </div>
+
+      <div class="drop-zone" id="photosDropZone" tabindex="0">
+        <div class="drop-main">
+          <strong>Photos (1 to n)</strong>
+          <span class="hint" id="photosStatus">Drop photos or folder here, or click</span>
+        </div>
+        <button type="button" id="folderBtn" class="link-btn">Select folder</button>
+        <input type="file" id="photosInput" accept="image/*" multiple hidden>
+        <input type="file" id="folderInput" webkitdirectory directory multiple hidden>
+      </div>
+
+      <div class="upload-options">
+        <label class="compact-field">
+          <span>Match photo by</span>
+          <select id="matchColSelect">
+            <option value="__auto__">Auto (ID, Drive name, or 1..n)</option>
+            <option value="__row__">Row number (1..n)</option>
+          </select>
+        </label>
+        <label class="compact-field">
+          <span>Horizontal photos</span>
+          <select id="horizontalMode">
+            <option value="crop">Center crop to vertical</option>
+            <option value="contain">Fit inside vertical frame</option>
+            <option value="rotate_cw">Rotate 90° clockwise</option>
+            <option value="rotate_ccw">Rotate 90° counter-clockwise</option>
+          </select>
+        </label>
+      </div>
+    </section>
+
+    <section class="builder-grid">
+      <aside class="palette-pane">
+        <div class="pane-head">
+          <h2>Components</h2>
+          <span class="hint">Drag onto sheet</span>
+        </div>
+        <div class="palette-body" id="paletteBody">
+          <div class="palette-group">
+            <div class="group-label">Core</div>
+            <div class="palette-item" draggable="true" data-kind="photo" data-label="Photo">Photo (3.5 × 4.5 cm)</div>
+            <div class="palette-item" draggable="true" data-kind="text" data-label="Custom Text">Text Box (Custom)</div>
+          </div>
+          <div class="palette-group">
+            <div class="group-head-row">
+              <div class="group-label">Excel Field Boxes</div>
+              <div class="group-actions">
+                <button type="button" id="autoLayoutBtn" class="link-btn hidden" title="Create a clean starter layout">Auto-layout</button>
+                <button type="button" id="placeAllFieldsBtn" class="link-btn hidden">Place all</button>
+              </div>
+            </div>
+            <div id="columnPalette" class="column-palette">
+              <p class="hint">Load an Excel file to see its columns here.</p>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <div class="sheet-pane">
+        <div class="sheet-toolbar">
+          <div class="toolbar-left">
+            <label class="compact-field inline">
+              <span>View</span>
+              <select id="previewSelect">
+                <option value="-1">Template design</option>
+              </select>
+            </label>
+            <div class="btn-group">
+              <button type="button" id="prevPreviewBtn" class="btn btn-secondary btn-small" title="Previous entry" disabled>&lsaquo;</button>
+              <button type="button" id="nextPreviewBtn" class="btn btn-secondary btn-small" title="Next entry" disabled>&rsaquo;</button>
+            </div>
+            <label class="mini-check" title="Show alignment grid and page margins (not exported)">
+              <input type="checkbox" id="showGridCheck">
+              <span>Grid</span>
+            </label>
+            <div class="btn-group">
+              <button type="button" id="undoBtn" class="btn btn-secondary btn-small" title="Undo (Ctrl+Z)" disabled>Undo</button>
+              <button type="button" id="redoBtn" class="btn btn-secondary btn-small" title="Redo (Ctrl+Y)" disabled>Redo</button>
+            </div>
+            <button type="button" id="clearSheetBtn" class="btn btn-secondary btn-small">Clear sheet</button>
+          </div>
+          <div class="toolbar-right" id="itemToolbar">
+            <span class="hint" id="noSelectionHint">Click an item on the sheet to edit it (Arrow keys nudge, Del removes)</span>
+            <div class="item-controls hidden" id="itemControls">
+              <button type="button" id="centerItemBtn" class="btn btn-secondary btn-small">Center H</button>
+              <select id="itemFontFamily" title="Font">
+                <option value="Calibri">Calibri</option>
+                <option value="Arial">Arial</option>
+                <option value="Times New Roman">Times New Roman</option>
+                <option value="Georgia">Georgia</option>
+                <option value="Verdana">Verdana</option>
+              </select>
+              <input type="number" id="itemFontSize" min="8" max="48" step="1" title="Font size (pt)">
+              <select id="itemAlignSelect" title="Alignment">
+                <option value="left">Left</option>
+                <option value="center">Center</option>
+                <option value="right">Right</option>
+                <option value="justify">Justify</option>
+              </select>
+              <button type="button" id="itemBoldBtn" class="btn btn-secondary btn-small" title="Bold"><strong>B</strong></button>
+              <button type="button" id="itemItalicBtn" class="btn btn-secondary btn-small" title="Italic"><em>I</em></button>
+              <button type="button" id="itemUnderlineBtn" class="btn btn-secondary btn-small" title="Underline"><u>U</u></button>
+              <input type="color" id="itemColorInput" value="#111111" title="Text color">
+              <label class="mini-check" id="itemLabelWrap">
+                <input type="checkbox" id="itemShowLabel">
+                <span>Label</span>
+              </label>
+              <label class="mini-check" id="itemBorderWrap">
+                <input type="checkbox" id="itemShowBorder">
+                <span>Border</span>
+              </label>
+              <textarea id="itemTextInput" rows="1" class="text-edit-input hidden" placeholder="Text..."></textarea>
+              <span class="hint item-geometry-hint" id="itemGeometryHint"></span>
+              <button type="button" id="duplicateItemBtn" class="btn btn-secondary btn-small" title="Duplicate (Ctrl+D)">Duplicate</button>
+              <button type="button" id="deleteItemBtn" class="btn btn-secondary btn-small">Remove</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="sheet-stage">
+          <div class="a4-sheet" id="a4Sheet">
+            <div class="sheet-margin-guide hidden" id="sheetMarginGuide"></div>
+            <div class="center-guide hidden" id="centerGuide"></div>
+            <div class="sheet-empty-hint" id="sheetEmptyHint">
+              Blank Word Sheet (A4)<br>Drag and drop Photo and separate field text boxes here
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <aside class="export-pane">
+        <div class="pane-head">
+          <h2>Entries (<span id="entryCount">0</span>)</h2>
+          <span class="hint" id="matchSummary"></span>
+        </div>
+        <div class="export-actions">
+          <button type="button" id="generateBtn" class="btn btn-primary" disabled>Generate Word Docs</button>
+          <div class="export-downloads">
+            <button type="button" id="downloadZipBtn" class="btn btn-secondary btn-small" disabled>Download All (.zip)</button>
+            <button type="button" id="downloadCombinedBtn" class="btn btn-secondary btn-small" disabled>Combined (.docx)</button>
+          </div>
+          <span class="hint" id="statusMsg">Drop Excel, photos, and place components on the sheet.</span>
+        </div>
+        <div class="entries-filter-wrap hidden" id="entriesFilterWrap">
+          <input type="text" id="entriesFilterInput" class="entries-filter-input" placeholder="Filter entries by name or photo...">
+        </div>
+        <div class="entries-list" id="entriesList">
+          <p class="hint empty-entries">No Excel rows loaded yet.</p>
+        </div>
+      </aside>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
